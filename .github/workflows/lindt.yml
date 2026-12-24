@@ -1,0 +1,61 @@
+name: Lindt ticket monitor
+
+on:
+  schedule:
+    # 15-minute intervals, offset to avoid the busiest start-of-hour queue.
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+    inputs:
+      send_test:
+        description: 'Send a test email before checking the calendar'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: lindt-ticket-monitor
+  cancel-in-progress: false
+
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Download project
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install browser tools
+        run: |
+          python -m pip install playwright==1.56.0
+          python -m playwright install --with-deps chromium
+      - name: Check Lindt and send emails
+        id: monitor
+        env:
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          ALERT_RECIPIENTS: ${{ secrets.ALERT_RECIPIENTS }}
+          SEND_TEST: ${{ github.event_name == 'workflow_dispatch' && inputs.send_test }}
+        run: python lindt_monitor.py
+      - name: Save check history
+        if: always()
+        run: |
+          if [ -f lindt_state.json ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add lindt_state.json
+            if ! git diff --cached --quiet; then
+              git commit -m "Update Lindt ticket check history"
+              git push
+            fi
+          fi
+      - name: Disable this workflow after the final report
+        if: success() && steps.monitor.outputs.finished == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow disable lindt.yml --repo "$GITHUB_REPOSITORY"
