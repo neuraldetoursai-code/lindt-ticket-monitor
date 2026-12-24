@@ -234,6 +234,53 @@
         }
       },
       "alert_sent": false
+    },
+    {
+      "timestamp": "2026-12-24T20:06:36+01:00",
+      "outcome": "partial",
+      "dates": {
+        "2026-12-24": {
+          "status": "unverified",
+          "slots": []
+        },
+        "2026-12-25": {
+          "status": "unverified",
+          "slots": []
+        },
+        "2026-12-26": {
+          "status": "unverified",
+          "slots": []
+        },
+        "2026-12-27": {
+          "status": "unverified",
+          "slots": []
+        },
+        "2026-12-28": {
+          "status": "unverified",
+          "slots": []
+        },
+        "2026-12-29": {
+          "status": "unverified",
+          "slots": []
+        },
+        "2026-12-30": {
+          "status": "unverified",
+          "slots": []
+        },
+        "2026-12-31": {
+          "status": "unverified",
+          "slots": []
+        },
+        "2027-01-01": {
+          "status": "inactive",
+          "slots": []
+        },
+        "2027-01-02": {
+          "status": "sold out",
+          "slots": []
+        }
+      },
+      "alert_sent": false
     }
   ],
   "notified": {
