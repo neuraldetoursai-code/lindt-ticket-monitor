@@ -65,100 +65,118 @@ def month_id(snapshot):
 
 
 def inspect_calendar(first, last):
-    from playwright.sync_api import sync_playwright
-    results = {}
-    dates = list(dates_between(first, last))
-    with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True)
-        page = browser.new_page(locale="en-GB", timezone_id="Europe/Zurich")
-        page.set_default_timeout(15000)
-        try:
-            page.goto(URL, wait_until="domcontentloaded", timeout=45000)
-            reject = page.get_by_role("button", name="Reject All Cookies")
-            # Cookie banner may arrive after the initial calendar.
-            try:
-                reject.wait_for(state="visible", timeout=5000)
-                reject.click()
-            except Exception:
-                pass
-            # Observed live site uses this date chooser and a dynamic dp... calendar ID.
-            chooser = page.locator("#timeslotpass_date_chooser")
-            calendar = chooser.locator("[id^='dp']").filter(has=page.get_by_role("table")).first
-            calendar.wait_for(state="visible")
-            for d in dates:
-                try:
-                    target = (d.year, d.month)
-                    snap = calendar.aria_snapshot()
-                    current = month_id(snap)
-                    if current != target:
-                        direction = "Previous Month" if current > target else "Next Month"
-                        calendar.get_by_role("link", name=direction).click()
-                    # Wait for independently verified month AND date availability, not a loading view.
-                    expected_month = d.strftime("%B %Y")
-                    from playwright.sync_api import expect
-                    expect(calendar).to_contain_text(expected_month, timeout=20000)
-                    day_link = calendar.get_by_role("link", name=re.compile(rf"^{d.day}\s+(Sold out|Limited availability|Available tickets)", re.I))
-                    # Calendar accessibility status may include visually hidden descriptors.
-                    # Poll only the rendered DOM, not the website network.
-                    status = None
-                    for _ in range(30):
-                        snap = calendar.aria_snapshot()
-                        try:
-                            current_month = month_id(snap)
-                        except RuntimeError:
-                            current_month = None
-                        status = calendar_status(snap, d.day) if current_month == target else None
-                        if status:
-                            break
-                        page.wait_for_timeout(500)
-                    if not status:
-                        raise RuntimeError("No definitive date status")
-                    if status in ("sold out", "inactive"):
-                        results[d.isoformat()] = {"status": status, "slots": []}
-                        continue
-                    day_link.click()
-                    heading = page.get_by_role("heading", name=re.compile(rf"Available visits for the .*\b{d.day} {d.strftime('%B %Y')}\b"))
-                    heading.wait_for(state="visible", timeout=20000)
-                    rows = page.locator("#timeSlotsContainer [id^='timeslot_pass_']")
-                    rows.first.wait_for(state="visible", timeout=20000)
-                    # Wait for every displayed visit (16/16, etc.) if the count is provided.
-                    counts = page.locator("#timeslots_quantity_container")
-                    if counts.count():
-                        m = re.search(r"(\d+)\s*/\s*(\d+)\s*displayed", counts.inner_text())
-                        if m and int(m[1]) != int(m[2]):
-                            raise RuntimeError("Not all visits are displayed")
-                        if m and rows.count() != int(m[2]):
-                            raise RuntimeError("Visit count does not match visible rows")
-                    slots = []
-                    for row in rows.all():
-                        text = row.inner_text()
-                        time = re.search(r"\b([01]\d|2[0-3]):[0-5]\d\b", text)
-                        if not time:
-                            raise RuntimeError("Visit time not found")
-                        button = row.get_by_role("button", name="Select", exact=True)
-                        if button.count() and button.is_visible() and button.is_enabled():
-                            # A selectable slot confirms availability, not a particular ticket count.
-                            slots.append({"time": time.group(), "detail": "Limited availability" if "limited availability" in text.lower() else "Available", "quantity": "Not displayed"})
-                        elif "out of availability" not in text.lower() and "sold out" not in text.lower():
-                            # Inspect accessibility text too in case the status is screen-reader-only.
-                            ax = row.aria_snapshot().lower()
-                            if "out of availability" not in ax and "sold out" not in ax:
-                                raise RuntimeError("Ambiguous visit status")
-                    if not slots:
-                        # A day marked available but with no verified selectable slot is not a firm sellout.
-                        raise RuntimeError("Day flagged available, but no selectable slot verified")
-                    results[d.isoformat()] = {"status": "available", "slots": slots}
-                except Exception as exc:
-                    print(f"{d}: unverified ({type(exc).__name__})", flush=True)
-                    results[d.isoformat()] = {"status": "unverified", "slots": []}
-        except Exception as exc:
-            print("Calendar access failed:", type(exc).__name__, flush=True)
-        finally:
-            browser.close()
-    for d in dates:
-        results.setdefault(d.isoformat(), {"status": "unverified", "slots": []})
-    return results
+    """Read the museum's own calendar and timeslot responses without booking."""
+    import concurrent.futures
+    import http.cookiejar
+    import urllib.parse
+    import urllib.request
+    from html import unescape
 
+    base = URL.split("/selection/")[0]
+    opener = urllib.request.build_opener(
+        urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar())
+    )
+    days = list(dates_between(first, last))
+    results = {d.isoformat(): {"status": "unverified", "slots": []} for d in days}
+
+    def request(url, params=None):
+        if params is not None:
+            url += "?" + urllib.parse.urlencode(params)
+        headers = {
+            "User-Agent": "Mozilla/5.0",
+            "Cache-Control": "no-cache",
+            "Pragma": "no-cache",
+            "Referer": URL,
+        }
+        if params is not None:
+            headers["X-Requested-With"] = "XMLHttpRequest"
+        with opener.open(urllib.request.Request(url, headers=headers), timeout=25) as response:
+            if response.status != 200:
+                raise RuntimeError("Booking website returned a non-success response")
+            return response.read().decode("utf-8")
+
+    try:
+        home = request(URL)
+        if "calendarConfiguration" not in home or "101502126146" not in home:
+            raise RuntimeError("Booking calendar not found")
+    except Exception as exc:
+        print("Booking website unavailable:", type(exc).__name__, flush=True)
+        return results
+
+    month_data = {}
+    for year, month in sorted({(d.year, d.month) for d in days}):
+        try:
+            data = json.loads(request(base + "/ajax/selection/timeslotpass/range", {
+                "productId": 101502126146, "month": month, "year": year,
+            }))
+            if not isinstance(data, list) or any(
+                not isinstance(item, dict) or not {"performanceDate", "numPerformances", "availability"} <= item.keys()
+                for item in data
+            ):
+                raise RuntimeError("Invalid monthly calendar response")
+            entries = {}
+            for item in data:
+                d = datetime.strptime(item["performanceDate"], "%d.%m.%Y").date()
+                if (d.year, d.month) == (year, month):
+                    entries[d] = item
+            # A completely empty response cannot establish that every date is inactive.
+            if not entries:
+                raise RuntimeError("No dated entries in monthly calendar")
+            month_data[year, month] = entries
+        except Exception as exc:
+            print(f"{year}-{month:02}: calendar unverified ({type(exc).__name__})", flush=True)
+
+    def inspect_day(d):
+        entries = month_data.get((d.year, d.month))
+        if entries is None:
+            return d, {"status": "unverified", "slots": []}
+        item = entries.get(d)
+        if item is None:
+            return d, {"status": "inactive", "slots": [], "checked_slots": 0}
+        try:
+            body = request(base + "/ajax/selection/timeslots", {
+                "year": d.year, "month": d.month, "day": d.day,
+                "productId": 101502126146, "rateInsteadOfTimeslotsTable": "false",
+                "minQuantity": "",
+            })
+            title = re.search(r"Available visits for the\s+([^<]+)", body)
+            matching_date = f"{d.day} {d.strftime('%B %Y')}"
+            if not title or title.group(1).strip().split(", ", 1)[-1] != matching_date:
+                raise RuntimeError("Response does not confirm the requested visit date")
+            rows = re.findall(r'<li class="([^"]*timeslot_pass[^"]*)"[^>]*>(.*?)</li>', body, re.S)
+            expected = int(item["numPerformances"])
+            if not rows or len(rows) != expected:
+                raise RuntimeError("Missing or inconsistent timeslot count")
+            slots, seen = [], set()
+            for css, raw in rows:
+                tm = re.search(r"\b([01]\d|2[0-3]):[0-5]\d\b", raw)
+                if not tm or tm.group() in seen:
+                    raise RuntimeError("Missing or repeated visit time")
+                seen.add(tm.group())
+                css_tokens = set(css.split())
+                labels = [unescape(x).strip().lower() for x in re.findall(r'aria-description="([^"]+)"', raw)]
+                if "sold_out" in css_tokens and "sold out" in labels:
+                    continue
+                book = re.search(r'<a\b[^>]*\bid="book_[^"]+"[^>]*>', raw, re.I)
+                if not book or re.search(r'aria-disabled="true"|\bdisabled="disabled"', book.group(), re.I):
+                    raise RuntimeError("Visit status is ambiguous")
+                if "limited availability" in labels and "limited" in css_tokens:
+                    detail = "Limited availability"
+                elif any(label in {"available", "available tickets", "tickets available", "good availability"} for label in labels):
+                    detail = "Available"
+                else:
+                    raise RuntimeError("Unrecognized availability status")
+                slots.append({"time": tm.group(), "detail": detail, "quantity": "Not displayed"})
+            return d, {"status": "available" if slots else "sold out", "slots": slots, "checked_slots": len(rows)}
+        except Exception as exc:
+            print(f"{d}: unverified ({type(exc).__name__}: {exc})", flush=True)
+            return d, {"status": "unverified", "slots": []}
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+        for d, value in pool.map(inspect_day, days):
+            results[d.isoformat()] = value
+            print(f"{d}: {value['status']} — {value.get('checked_slots', 0)} slots checked", flush=True)
+    return results
 
 def report(state, day):
     daystr = day.isoformat()
@@ -201,7 +219,7 @@ def main():
         try:
             results = inspect_calendar(today, END)
         except Exception as exc:
-            print("Browser failure:", type(exc).__name__)
+            print("Calendar check failure:", type(exc).__name__)
             results = {d.isoformat(): {"status": "unverified", "slots": []} for d in dates_between(today, END)}
         verified = sum(v["status"] != "unverified" for v in results.values())
         outcome = "verified" if verified == len(results) else "partial" if verified else "unverified"
