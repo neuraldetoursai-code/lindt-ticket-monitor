@@ -2,8 +2,8 @@ name: Lindt ticket monitor
 
 on:
   schedule:
-    # 15-minute intervals, offset to avoid the busiest start-of-hour queue.
-    - cron: '7,22,37,52 * * * *'
+    # Every five minutes, offset away from the start of the hour.
+    - cron: '2-57/5 * * * *'
   workflow_dispatch:
     inputs:
       send_test:
@@ -30,10 +30,6 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Install browser tools
-        run: |
-          python -m pip install playwright==1.56.0
-          python -m playwright install --with-deps chromium
       - name: Check Lindt and send emails
         id: monitor
         env:
