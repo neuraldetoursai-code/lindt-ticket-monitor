@@ -8721,6 +8721,33 @@
         }
       },
       "alert_sent": true
+    },
+    {
+      "timestamp": "2026-12-30T13:30:59+01:00",
+      "outcome": "verified",
+      "dates": {
+        "2026-12-30": {
+          "status": "sold out",
+          "slots": [],
+          "checked_slots": 8
+        },
+        "2026-12-31": {
+          "status": "sold out",
+          "slots": [],
+          "checked_slots": 10
+        },
+        "2027-01-01": {
+          "status": "inactive",
+          "slots": [],
+          "checked_slots": 0
+        },
+        "2027-01-02": {
+          "status": "sold out",
+          "slots": [],
+          "checked_slots": 16
+        }
+      },
+      "alert_sent": false
     }
   ],
   "notified": {
@@ -8732,9 +8759,7 @@
     "2026-12-27": {},
     "2026-12-28": {},
     "2026-12-29": {},
-    "2026-12-30": {
-      "14:00": "Limited availability"
-    },
+    "2026-12-30": {},
     "2026-12-31": {}
   },
   "reports": [
