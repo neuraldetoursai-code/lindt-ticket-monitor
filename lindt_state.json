@@ -9564,6 +9564,27 @@
         }
       },
       "alert_sent": false
+    },
+    {
+      "timestamp": "2026-12-31T16:18:13+01:00",
+      "outcome": "partial",
+      "dates": {
+        "2026-12-31": {
+          "status": "unverified",
+          "slots": []
+        },
+        "2027-01-01": {
+          "status": "inactive",
+          "slots": [],
+          "checked_slots": 0
+        },
+        "2027-01-02": {
+          "status": "sold out",
+          "slots": [],
+          "checked_slots": 16
+        }
+      },
+      "alert_sent": false
     }
   ],
   "notified": {
