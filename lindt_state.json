@@ -10143,11 +10143,36 @@
         }
       },
       "alert_sent": false
+    },
+    {
+      "timestamp": "2027-01-01T15:18:30+01:00",
+      "outcome": "verified",
+      "dates": {
+        "2027-01-01": {
+          "status": "inactive",
+          "slots": [],
+          "checked_slots": 0
+        },
+        "2027-01-02": {
+          "status": "available",
+          "slots": [
+            {
+              "time": "14:00",
+              "detail": "Limited availability",
+              "quantity": "Not displayed"
+            }
+          ],
+          "checked_slots": 16
+        }
+      },
+      "alert_sent": true
     }
   ],
   "notified": {
     "2027-01-01": {},
-    "2027-01-02": {},
+    "2027-01-02": {
+      "14:00": "Limited availability"
+    },
     "2026-12-24": {},
     "2026-12-25": {},
     "2026-12-26": {},
