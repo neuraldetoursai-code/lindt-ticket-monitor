@@ -10811,6 +10811,18 @@
         }
       },
       "alert_sent": false
+    },
+    {
+      "timestamp": "2027-01-02T20:57:37+01:00",
+      "outcome": "verified",
+      "dates": {
+        "2027-01-02": {
+          "status": "inactive",
+          "slots": [],
+          "checked_slots": 0
+        }
+      },
+      "alert_sent": false
     }
   ],
   "notified": {
