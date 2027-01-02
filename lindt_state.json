@@ -10596,6 +10596,17 @@
         }
       },
       "alert_sent": false
+    },
+    {
+      "timestamp": "2027-01-02T11:17:13+01:00",
+      "outcome": "unverified",
+      "dates": {
+        "2027-01-02": {
+          "status": "unverified",
+          "slots": []
+        }
+      },
+      "alert_sent": false
     }
   ],
   "notified": {
