@@ -10488,6 +10488,18 @@
         }
       },
       "alert_sent": false
+    },
+    {
+      "timestamp": "2027-01-02T05:18:46+01:00",
+      "outcome": "verified",
+      "dates": {
+        "2027-01-02": {
+          "status": "sold out",
+          "slots": [],
+          "checked_slots": 16
+        }
+      },
+      "alert_sent": false
     }
   ],
   "notified": {
